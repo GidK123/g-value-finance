@@ -20,6 +20,8 @@ class _RequestAccessScreenState extends ConsumerState<RequestAccessScreen> {
   final _ghanaCard = TextEditingController();
   String _branch = 'Adenta Branch';
   bool _submitting = false;
+  String? _statusMessage;
+  bool _statusIsError = false;
 
   @override
   void dispose() {
@@ -36,7 +38,12 @@ class _RequestAccessScreenState extends ConsumerState<RequestAccessScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _submitting = true);
+    if (!mounted) return;
+    setState(() {
+      _submitting = true;
+      _statusMessage = null;
+      _statusIsError = false;
+    });
     debugPrint('Request access submit started');
     try {
       await ref.read(authServiceProvider).submitLoginAccessRequest(
@@ -47,26 +54,35 @@ class _RequestAccessScreenState extends ConsumerState<RequestAccessScreen> {
             branch: _branch,
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Request submitted for admin review')),
-      );
-      Navigator.pop(context);
+      setState(() {
+        _fullName.clear();
+        _phone.clear();
+        _memberId.clear();
+        _ghanaCard.clear();
+        _branch = 'Adenta Branch';
+        _statusMessage =
+            'Request submitted. Awaiting admin approval.';
+        _statusIsError = false;
+      });
+      _formKey.currentState?.reset();
     } on AuthBackendException catch (error) {
       debugPrint(
         'Request access backend error: '
         'code=${error.code}, message=${error.message}',
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      setState(() {
+        _statusMessage = error.message;
+        _statusIsError = true;
+      });
     } catch (error, stackTrace) {
       debugPrint('Request access unexpected error: $error');
       debugPrint('Request access stack trace: $stackTrace');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Request failed: $error')),
-      );
+      setState(() {
+        _statusMessage = 'Request failed: $error';
+        _statusIsError = true;
+      });
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -81,6 +97,36 @@ class _RequestAccessScreenState extends ConsumerState<RequestAccessScreen> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (_statusMessage != null) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: _statusIsError
+                      ? const Color(0xFFFFEBEE)
+                      : const Color(0xFFE8F5E9),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: _statusIsError
+                        ? const Color(0xFFC62828)
+                        : const Color(0xFF2E7D32),
+                  ),
+                ),
+                child: Text(
+                  _statusMessage!,
+                  style: TextStyle(
+                    color: _statusIsError
+                        ? const Color(0xFFB71C1C)
+                        : const Color(0xFF1B5E20),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
             _field(_fullName, 'Full Name', Icons.person_outline),
             _field(_phone, 'Phone', Icons.phone_outlined),
             _field(_memberId, 'Member ID (if known)', Icons.badge_outlined,
