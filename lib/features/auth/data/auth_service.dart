@@ -48,24 +48,23 @@ class AuthService {
     try {
       appCheckToken = await FirebaseAppCheck.instance.getToken();
     } catch (error, stackTrace) {
-      debugPrint('App Check token acquisition failed: $error');
-      debugPrint('App Check token acquisition stack: $stackTrace');
-      throw AuthBackendException(
-        'app-check-unavailable',
-        'Could not obtain a Firebase App Check token: $error',
+      debugPrint(
+        'App Check unavailable, continuing without token: $error',
       );
+      debugPrint('App Check token acquisition stack: $stackTrace');
     }
     if (appCheckToken == null || appCheckToken.isEmpty) {
-      throw const AuthBackendException(
-        'app-check-unavailable',
-        'Firebase App Check returned an empty token. Check App Check setup.',
+      debugPrint(
+        'App Check unavailable, continuing without token',
       );
     }
 
     final headers = <String, String>{
       'Content-Type': 'application/json',
-      'X-Firebase-AppCheck': appCheckToken,
     };
+    if (appCheckToken != null && appCheckToken.isNotEmpty) {
+      headers['X-Firebase-AppCheck'] = appCheckToken;
+    }
     if (idToken != null) headers['Authorization'] = 'Bearer $idToken';
 
     final response = await http
