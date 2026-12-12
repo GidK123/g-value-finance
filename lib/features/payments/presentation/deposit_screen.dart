@@ -16,9 +16,6 @@ class DepositScreen extends StatefulWidget {
 }
 
 class _DepositScreenState extends State<DepositScreen> {
-  static const _paystackPublicKey =
-      String.fromEnvironment('PAYSTACK_PUBLIC_KEY');
-
   final _amount = TextEditingController();
   bool _processing = false;
   bool _verifying = false;
@@ -46,15 +43,6 @@ class _DepositScreenState extends State<DepositScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Enter amount')),
-        );
-      }
-      return;
-    }
-    if (_paystackPublicKey.isEmpty) {
-      debugPrint('DEPOSIT ORIGINAL ERROR: Paystack key missing');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Paystack key missing')),
         );
       }
       return;

@@ -67,9 +67,8 @@
 1. Start with test keys.
 2. Deploy `G:\g-value-backend` with `vercel --prod`.
 3. Add `PAYSTACK_SECRET_KEY` in the Vercel project under Settings > Environment Variables.
-   Add `PAYSTACK_PUBLIC_KEY` to the frontend Vercel project for
-   `--dart-define=PAYSTACK_PUBLIC_KEY=<public-key>`. The app will show
-   `Paystack key missing` if this public key is not configured.
+   Hosted checkout uses the backend secret key only; no public key is required
+   in the Flutter build.
 4. The Flutter app uses Vercel's hosted-checkout initialization and verification endpoints.
    The current API verifies Paystack status but does not credit Firestore account balances.
 5. Switch to live secret keys only after the live account is approved. Store the secret
