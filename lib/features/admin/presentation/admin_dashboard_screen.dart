@@ -12,27 +12,12 @@ class _MemberIdAssignmentFailure implements Exception {
   final String message;
 }
 
-void _debugPrintInteropProperty(Object error, String name) {
-  try {
-    final dynamic boxedError = error;
-    Object? value;
-    switch (name) {
-      case 'error':
-        value = boxedError.error;
-        break;
-      case 'message':
-        value = boxedError.message;
-        break;
-      case 'code':
-        value = boxedError.code;
-        break;
-    }
-    debugPrint('CATCHERROR ${name.toUpperCase()} PROP: $value');
-  } catch (propertyError) {
-    debugPrint(
-      'CATCHERROR ${name.toUpperCase()} PROP unavailable: $propertyError',
-    );
+String _safeFirebaseErrorMessage(Object error) {
+  if (error is FirebaseException) {
+    final message = error.message?.trim();
+    return '${error.code}${message == null || message.isEmpty ? '' : ' - $message'}';
   }
+  return error.toString();
 }
 
 class AdminDashboardScreen extends StatelessWidget {
@@ -177,33 +162,39 @@ class _UsersTabState extends State<_UsersTab> {
                                 ),
                               );
                             }
-                          } on _MemberIdAssignmentFailure catch (error) {
-                            debugPrint('SAVE FAILED: ${error.message}');
+                          } on _MemberIdAssignmentFailure catch (error, stack) {
+                            debugPrint(
+                              'ASSIGN ORIGINAL ERROR: ${error.toString()} '
+                              'stack: $stack',
+                            );
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(content: Text(error.message)),
                               );
                             }
-                          } on FirebaseException catch (error) {
-                            debugPrint('SAVE FAILED: $error');
-                            if (context.mounted) {
-                              final message = error.code == 'permission-denied'
-                                  ? 'Administrator Firestore access is required.'
-                                  : error.message ??
-                                      'Could not assign the Member ID.';
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(message)),
-                              );
-                            }
-                          } catch (error) {
-                            debugPrint('SAVE FAILED: $error');
+                          } on FirebaseException catch (error, stack) {
+                            debugPrint(
+                              'ASSIGN ORIGINAL ERROR: ${error.toString()} '
+                              'stack: $stack',
+                            );
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text(
-                                    'Could not assign the Member ID: $error',
-                                  ),
+                                  content:
+                                      Text(_safeFirebaseErrorMessage(error)),
                                 ),
+                              );
+                            }
+                          } catch (error, stack) {
+                            debugPrint(
+                              'ASSIGN ORIGINAL ERROR: ${error.toString()} '
+                              'stack: $stack',
+                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content:
+                                        Text(_safeFirebaseErrorMessage(error))),
                               );
                             }
                           } finally {
@@ -311,22 +302,7 @@ class _UsersTabState extends State<_UsersTab> {
       debugPrint('WRITING TO: ${memberRef.path} DATA: $memberData');
       transaction.set(newMappingRef, mappingData);
       transaction.update(memberRef, memberData);
-    }).then<void>((_) {
-      debugPrint('WRITE SUCCESS');
-    }).catchError((Object error) {
-      debugPrint('CATCHERROR RAW: $error');
-      debugPrint('CATCHERROR TYPE: ${error.runtimeType}');
-      _debugPrintInteropProperty(error, 'error');
-      _debugPrintInteropProperty(error, 'message');
-      _debugPrintInteropProperty(error, 'code');
-      if (error is FirebaseException) {
-        debugPrint(
-          'FIREBASEEXCEPTION CODE: ${error.code} '
-          'MESSAGE: ${error.message} PLUGIN: ${error.plugin}',
-        );
-      }
-      Error.throwWithStackTrace(error, StackTrace.current);
-    });
+    }).then<void>((_) => debugPrint('WRITE SUCCESS'));
   }
 }
 
@@ -368,20 +344,54 @@ class _ApprovalTab extends StatelessWidget {
                           IconButton(
                             tooltip: 'Approve',
                             icon: const Icon(Icons.check, color: Colors.green),
-                            onPressed: () => doc.reference.update(
-                              collection == 'users'
-                                  ? {'kycStatus': 'approved'}
-                                  : {'status': 'approved'},
-                            ),
+                            onPressed: () async {
+                              try {
+                                await doc.reference.update(
+                                  collection == 'users'
+                                      ? {'kycStatus': 'approved'}
+                                      : {'status': 'approved'},
+                                );
+                              } catch (error, stack) {
+                                debugPrint(
+                                  'APPROVE ORIGINAL ERROR: ${error.toString()} '
+                                  'stack: $stack',
+                                );
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                          _safeFirebaseErrorMessage(error)),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
                           ),
                           IconButton(
                             tooltip: 'Reject',
                             icon: const Icon(Icons.close, color: Colors.red),
-                            onPressed: () => doc.reference.update(
-                              collection == 'users'
-                                  ? {'kycStatus': 'rejected'}
-                                  : {'status': 'rejected'},
-                            ),
+                            onPressed: () async {
+                              try {
+                                await doc.reference.update(
+                                  collection == 'users'
+                                      ? {'kycStatus': 'rejected'}
+                                      : {'status': 'rejected'},
+                                );
+                              } catch (error, stack) {
+                                debugPrint(
+                                  'APPROVE ORIGINAL ERROR: ${error.toString()} '
+                                  'stack: $stack',
+                                );
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                          _safeFirebaseErrorMessage(error)),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
                           ),
                         ],
                       )
