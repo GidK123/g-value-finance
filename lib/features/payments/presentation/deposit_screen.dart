@@ -16,6 +16,9 @@ class DepositScreen extends StatefulWidget {
 }
 
 class _DepositScreenState extends State<DepositScreen> {
+  static const _paystackPublicKey =
+      String.fromEnvironment('PAYSTACK_PUBLIC_KEY');
+
   final _amount = TextEditingController();
   bool _processing = false;
   bool _verifying = false;
@@ -29,10 +32,39 @@ class _DepositScreenState extends State<DepositScreen> {
   }
 
   Future<void> _deposit() async {
-    final pesewas = ((num.tryParse(_amount.text) ?? 0) * 100).round();
-    if (pesewas < 100) return;
+    final amount = num.tryParse(_amount.text.trim()) ?? 0;
+    if (amount <= 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter amount')),
+        );
+      }
+      return;
+    }
+    final amountInPesewas = (amount * 100).round();
+    if (amountInPesewas <= 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter amount')),
+        );
+      }
+      return;
+    }
+    if (_paystackPublicKey.isEmpty) {
+      debugPrint('DEPOSIT ORIGINAL ERROR: Paystack key missing');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Paystack key missing')),
+        );
+      }
+      return;
+    }
     setState(() => _processing = true);
     try {
+      debugPrint(
+        'DEPOSIT START amount=$amount '
+        'amountInPesewas=$amountInPesewas',
+      );
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) {
         throw StateError('Sign in before initiating a payment.');
@@ -49,11 +81,11 @@ class _DepositScreenState extends State<DepositScreen> {
         throw StateError('Add an email address to your profile before paying.');
       }
 
-      final reference = 'gvalue_${DateTime.now().microsecondsSinceEpoch}_'
-          '${Random.secure().nextInt(1 << 32).toRadixString(16)}';
+      final reference =
+          'GVALUE-${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(999999)}';
       final result = await PaystackApi.initializeTransaction(
         email: email,
-        amount: pesewas,
+        amount: amountInPesewas,
         reference: reference,
       );
       final data = result['data'];
@@ -85,7 +117,9 @@ class _DepositScreenState extends State<DepositScreen> {
               Text('Paystack checkout opened. Reference: $paystackReference'),
         ),
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint('DEPOSIT ORIGINAL ERROR: $error');
+      debugPrint('DEPOSIT ORIGINAL STACK: $stackTrace');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Deposit could not be initiated: $error')),
@@ -110,7 +144,9 @@ class _DepositScreenState extends State<DepositScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Paystack payment status: $status')),
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint('PAYMENT VERIFY ORIGINAL ERROR: $error');
+      debugPrint('PAYMENT VERIFY ORIGINAL STACK: $stackTrace');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Payment verification failed: $error')),

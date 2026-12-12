@@ -36,7 +36,12 @@ class PaystackApi {
   }
 
   static Map<String, dynamic> _decodeResponse(http.Response response) {
-    final decoded = jsonDecode(response.body);
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      throw const FormatException('Unexpected payment service response');
+    }
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Unexpected payment service response');
     }
