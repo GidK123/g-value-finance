@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../accounts/providers/account_providers.dart';
-import '../../accounts/presentation/accounts_screen.dart';
 import '../providers/dashboard_providers.dart';
 import '../../profile/presentation/profile_screen.dart';
-import '../../transactions/presentation/transactions_screen.dart';
 import '../../finance/presentation/finance_menu_screen.dart';
+import '../../payments/presentation/move_money_screen.dart';
+import '../../services/presentation/help_support_screens.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -21,6 +22,69 @@ class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   bool _balanceVisible = true;
 
+  void _openMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final items = <(String, IconData, String)>[
+          ('Accounts', Icons.account_balance_wallet, AppRoutes.accounts),
+          ('Transactions', Icons.receipt_long, AppRoutes.transactions),
+          ('Loans', Icons.request_page, AppRoutes.loans),
+          ('Investments', Icons.savings, AppRoutes.investments),
+          ('Profile', Icons.person, AppRoutes.profile),
+          ('Settings', Icons.settings, AppRoutes.profile),
+          ('Help', Icons.help, AppRoutes.help),
+        ];
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: GridView.builder(
+              shrinkWrap: true,
+              itemCount: items.length + 1,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+              ),
+              itemBuilder: (_, index) {
+                if (index == items.length) {
+                  return _MenuTile(
+                    label: 'Logout',
+                    icon: Icons.power_settings_new,
+                    onTap: () async {
+                      Navigator.pop(sheetContext);
+                      await FirebaseAuth.instance.signOut();
+                      if (!mounted) return;
+                      Navigator.pushNamedAndRemoveUntil(
+                        context,
+                        AppRoutes.login,
+                        (_) => false,
+                      );
+                    },
+                  );
+                }
+                final item = items[index];
+                return _MenuTile(
+                  label: item.$1,
+                  icon: item.$2,
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    Navigator.pushNamed(context, item.$3);
+                  },
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -29,30 +93,150 @@ class _HomeScreenState extends State<HomeScreen> {
         onBalanceToggle: () =>
             setState(() => _balanceVisible = !_balanceVisible),
       ),
+      const MoveMoneyScreen(),
       const _FinanceDashboard(),
-      const AccountsScreen(),
-      const TransactionsScreen(),
+      const HelpScreen(),
       const ProfileScreen(),
     ];
     return Scaffold(
       body: pages[_index],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        indicatorColor: AppColors.orange.withOpacity(0.15),
-        onDestinationSelected: (value) => setState(() => _index = value),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-          NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              label: 'Finance'),
-          NavigationDestination(
-              icon: Icon(Icons.account_tree_outlined), label: 'Accounts'),
-          NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              label: 'Transactions'),
-          NavigationDestination(
-              icon: Icon(Icons.person_outline), label: 'Profile'),
-        ],
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: AppColors.navy,
+        foregroundColor: Colors.white,
+        onPressed: _openMenu,
+        child: const Icon(Icons.grid_view_rounded),
+      ),
+      bottomNavigationBar: BottomAppBar(
+        color: Colors.white,
+        shape: const CircularNotchedRectangle(),
+        notchMargin: 8,
+        child: SizedBox(
+          height: 58,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _NavItem(
+                icon: Icons.home_outlined,
+                label: 'Home',
+                active: _index == 0,
+                onTap: () => setState(() => _index = 0),
+              ),
+              _NavItem(
+                icon: Icons.swap_horiz,
+                label: 'Move Money',
+                active: _index == 1,
+                onTap: () => setState(() => _index = 1),
+              ),
+              const SizedBox(width: 48),
+              _NavItem(
+                icon: Icons.savings_outlined,
+                label: 'Finance',
+                active: _index == 2,
+                onTap: () => setState(() => _index = 2),
+              ),
+              _NavItem(
+                icon: Icons.help_outline,
+                label: 'Help',
+                active: _index == 3,
+                onTap: () => setState(() => _index = 3),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        width: 68,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              color: active ? AppColors.navy : AppColors.grey,
+            ),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: active ? AppColors.navy : AppColors.grey,
+                fontSize: 10,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuTile extends StatelessWidget {
+  const _MenuTile({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.navy),
+              ),
+              child: Icon(
+                icon,
+                color: label == 'Logout' ? AppColors.red : AppColors.navy,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.navy,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -88,9 +272,8 @@ class _Dashboard extends ConsumerWidget {
                   context,
                   name: items.first.name,
                   accountNumber: items.first.accountNumber,
-                  balance: balanceVisible
-                      ? items.first.balanceGhs
-                      : 'GH₵ •••••',
+                  balance:
+                      balanceVisible ? items.first.balanceGhs : 'GH₵ •••••',
                   hasAccount: true,
                 ),
           loading: () => _accountSummary(
@@ -314,8 +497,7 @@ class _Dashboard extends ConsumerWidget {
                 child: _BalanceButton(
                   icon: Icons.add,
                   label: 'Deposit',
-                  onTap: () =>
-                      Navigator.pushNamed(context, AppRoutes.deposit),
+                  onTap: () => Navigator.pushNamed(context, AppRoutes.deposit),
                 ),
               ),
               const SizedBox(width: 8),
@@ -323,8 +505,7 @@ class _Dashboard extends ConsumerWidget {
                 child: _BalanceButton(
                   icon: Icons.remove,
                   label: 'Withdraw',
-                  onTap: () =>
-                      Navigator.pushNamed(context, AppRoutes.withdraw),
+                  onTap: () => Navigator.pushNamed(context, AppRoutes.withdraw),
                 ),
               ),
               const SizedBox(width: 8),
@@ -332,8 +513,7 @@ class _Dashboard extends ConsumerWidget {
                 child: _BalanceButton(
                   icon: Icons.phone_android,
                   label: 'Airtime',
-                  onTap: () =>
-                      Navigator.pushNamed(context, AppRoutes.airtime),
+                  onTap: () => Navigator.pushNamed(context, AppRoutes.airtime),
                 ),
               ),
             ],

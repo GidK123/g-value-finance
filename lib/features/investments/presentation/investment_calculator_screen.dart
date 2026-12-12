@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 
 class InvestmentCalculatorScreen extends StatefulWidget {
@@ -31,8 +32,18 @@ class _InvestmentCalculatorScreenState
       _ => .06,
     };
     final interest = principal * rate;
+    final monthlyInterest = principal *
+        rate /
+        (switch (_duration) {
+          '3 Months' => 3,
+          '6 Months' => 6,
+          '9 Months' => 9,
+          '12 Months' => 12,
+          _ => 12,
+        });
     final maturity = principal + interest;
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Investment Calculator')),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -52,15 +63,32 @@ class _InvestmentCalculatorScreenState
             decoration: const InputDecoration(labelText: 'Duration'),
             items: const [
               DropdownMenuItem(value: '3 Months', child: Text('3 Months - 6%')),
-              DropdownMenuItem(value: '6 Months', child: Text('6 Months - 13%')),
-              DropdownMenuItem(value: '9 Months', child: Text('9 Months - 20%')),
-              DropdownMenuItem(value: '12 Months', child: Text('12 Months - 28%')),
+              DropdownMenuItem(
+                  value: '6 Months', child: Text('6 Months - 13%')),
+              DropdownMenuItem(
+                  value: '9 Months', child: Text('9 Months - 20%')),
+              DropdownMenuItem(
+                  value: '12 Months', child: Text('12 Months - 28%')),
             ],
             onChanged: (value) => setState(() => _duration = value!),
           ),
           const SizedBox(height: 16),
-          _result('Interest', interest),
-          _result('Maturity Value', maturity),
+          _result('Monthly Interest', monthlyInterest),
+          _result('Total Interest', interest),
+          _result('Total Maturity', maturity),
+          const SizedBox(height: 8),
+          ElevatedButton(
+            onPressed: () => Navigator.pushNamed(
+              context,
+              AppRoutes.investmentApply,
+              arguments: {
+                'duration': _duration,
+                'amount': _principal.text,
+                'rate': (rate * 100).toStringAsFixed(0),
+              },
+            ),
+            child: const Text('Invest Now'),
+          ),
         ],
       ),
     );

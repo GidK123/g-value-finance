@@ -4,6 +4,7 @@ class AppRoutes {
   static const forgotPassword = '/forgot-password';
   static const requestAccess = '/request-access';
   static const home = '/home';
+  static const moveMoney = '/move-money';
   static const accounts = '/accounts';
   static const accountDetails = '/account-details';
   static const accountStatement = '/account-statement';
@@ -11,6 +12,7 @@ class AppRoutes {
   static const profile = '/profile';
   static const deposit = '/deposit';
   static const withdraw = '/withdraw';
+  static const sendMoney = '/send-money';
   static const loans = '/loans';
   static const loanApply = '/loan-apply';
   static const loanCalculator = '/loan-calculator';

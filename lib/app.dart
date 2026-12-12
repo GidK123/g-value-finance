@@ -17,6 +17,7 @@ import 'features/transactions/presentation/transactions_screen.dart';
 import 'features/profile/presentation/profile_screen.dart';
 import 'features/payments/presentation/deposit_screen.dart';
 import 'features/payments/presentation/withdraw_screen.dart';
+import 'features/payments/presentation/move_money_screen.dart';
 import 'features/loans/presentation/loans_screen.dart';
 import 'features/loans/presentation/loan_apply_screen.dart';
 import 'features/loans/presentation/loan_calculator_screen.dart';
@@ -55,6 +56,7 @@ class GValueApp extends ConsumerWidget {
         AppRoutes.profile: (_) => const ProfileScreen(),
         AppRoutes.deposit: (_) => const DepositScreen(),
         AppRoutes.withdraw: (_) => const WithdrawScreen(),
+        AppRoutes.moveMoney: (_) => const MoveMoneyScreen(),
         AppRoutes.loans: (_) => const LoansScreen(),
         AppRoutes.loanApply: (_) => const LoanApplyScreen(),
         AppRoutes.loanCalculator: (_) => const LoanCalculatorScreen(),

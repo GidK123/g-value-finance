@@ -36,7 +36,7 @@ class AdminDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 5,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Admin Dashboard'),
@@ -46,21 +46,17 @@ class AdminDashboardScreen extends StatelessWidget {
             unselectedLabelColor: Colors.white70,
             indicatorColor: Colors.white,
             tabs: [
-              Tab(text: 'Users'),
-              Tab(text: 'Login Requests'),
-              Tab(text: 'KYC'),
-              Tab(text: 'Loans'),
-              Tab(text: 'Transactions'),
+              Tab(text: 'Requests'),
+              Tab(text: 'Approved Users'),
+              Tab(text: 'Admins'),
             ],
           ),
         ),
         body: const TabBarView(
           children: [
-            _UsersTab(),
             _LoginRequestsTab(),
-            _ApprovalTab(collection: 'users', titleField: 'fullName'),
-            _ApprovalTab(collection: 'loans', titleField: 'product'),
-            _ApprovalTab(collection: 'transactions', titleField: 'reference'),
+            _UsersTab(),
+            _AdminsTab(),
           ],
         ),
       ),
@@ -86,7 +82,10 @@ class _UsersTabState extends State<_UsersTab> {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        final docs = snapshot.data!.docs;
+        final docs = snapshot.data!.docs.where((doc) {
+          final data = doc.data();
+          return data['kycStatus'] == 'approved' && data['role'] != 'admin';
+        }).toList();
         if (docs.isEmpty) {
           return const Center(child: Text('No users'));
         }
@@ -506,96 +505,46 @@ class _LoginRequestsTabState extends State<_LoginRequestsTab> {
   }
 }
 
-class _ApprovalTab extends StatelessWidget {
-  const _ApprovalTab({required this.collection, required this.titleField});
-
-  final String collection;
-  final String titleField;
+class _AdminsTab extends StatelessWidget {
+  const _AdminsTab();
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection(collection).snapshots(),
+      stream: FirebaseFirestore.instance.collection('users').snapshots(),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+              child: Text('Could not load admins: ${snapshot.error}'));
+        }
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        final docs = snapshot.data!.docs;
-        if (docs.isEmpty) {
-          return const Center(child: Text('No pending records'));
+        final admins = snapshot.data!.docs.where((doc) {
+          final role = doc.data()['role']?.toString();
+          return role == 'admin' ||
+              role == 'branchOfficer' ||
+              role == 'superAdmin';
+        }).toList();
+        if (admins.isEmpty) {
+          return const Center(child: Text('No admins'));
         }
         return ListView.builder(
           padding: const EdgeInsets.all(16),
-          itemCount: docs.length,
-          itemBuilder: (context, index) {
-            final doc = docs[index];
-            final data = doc.data();
-            final status = data['status']?.toString() ??
-                data['kycStatus']?.toString() ??
-                'pending';
+          itemCount: admins.length,
+          itemBuilder: (_, index) {
+            final data = admins[index].data();
             return Card(
               child: ListTile(
-                title: Text(data[titleField]?.toString() ?? 'Record'),
-                subtitle: Text(status),
-                trailing: status == 'pending'
-                    ? Wrap(
-                        spacing: 4,
-                        children: [
-                          IconButton(
-                            tooltip: 'Approve',
-                            icon: const Icon(Icons.check, color: Colors.green),
-                            onPressed: () async {
-                              try {
-                                await doc.reference.update(
-                                  collection == 'users'
-                                      ? {'kycStatus': 'approved'}
-                                      : {'status': 'approved'},
-                                );
-                              } catch (error, stack) {
-                                debugPrint(
-                                  'APPROVE ORIGINAL ERROR: ${error.toString()} '
-                                  'stack: $stack',
-                                );
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                          _safeFirebaseErrorMessage(error)),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                          ),
-                          IconButton(
-                            tooltip: 'Reject',
-                            icon: const Icon(Icons.close, color: Colors.red),
-                            onPressed: () async {
-                              try {
-                                await doc.reference.update(
-                                  collection == 'users'
-                                      ? {'kycStatus': 'rejected'}
-                                      : {'status': 'rejected'},
-                                );
-                              } catch (error, stack) {
-                                debugPrint(
-                                  'APPROVE ORIGINAL ERROR: ${error.toString()} '
-                                  'stack: $stack',
-                                );
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                          _safeFirebaseErrorMessage(error)),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                          ),
-                        ],
-                      )
-                    : null,
+                leading: const CircleAvatar(
+                  backgroundColor: AppColors.navy,
+                  child: Icon(Icons.admin_panel_settings, color: Colors.white),
+                ),
+                title: Text(data['fullName']?.toString() ?? 'Admin'),
+                subtitle: Text(
+                  '${data['email']?.toString() ?? ''}\n'
+                  'Role: ${data['role']?.toString() ?? 'admin'}',
+                ),
               ),
             );
           },

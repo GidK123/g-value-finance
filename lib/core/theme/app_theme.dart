@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
-  static const blue = Color(0xFF0B2A6B);
+  static const blue = Color(0xFF0E0A9A);
+  static const navy = Color(0xFF0E0A9A);
+  static const navyGradientEnd = Color(0xFF1A1AB0);
   static const purple = Color(0xFF6A1B9A);
   static const orange = Color(0xFFF57C00);
-  static const green = Color(0xFF20A64A);
-  static const background = Color(0xFFF4F7FB);
+  static const green = Color(0xFF2E9E5B);
+  static const red = Color(0xFFE53935);
+  static const background = Color(0xFFEDF0F7);
   static const grey = Color(0xFF737B8C);
 }
 
@@ -72,4 +75,3 @@ class AppTheme {
     );
   }
 }
-
