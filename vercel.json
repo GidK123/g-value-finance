@@ -1,4 +1,0 @@
-{
-  "buildCommand": "flutter build web --dart-define=PAYSTACK_PUBLIC_KEY=$PAYSTACK_PUBLIC_KEY",
-  "outputDirectory": "build/web"
-}
