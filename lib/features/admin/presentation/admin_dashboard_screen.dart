@@ -42,6 +42,9 @@ class AdminDashboardScreen extends StatelessWidget {
           title: const Text('Admin Dashboard'),
           bottom: const TabBar(
             isScrollable: true,
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            indicatorColor: Colors.white,
             tabs: [
               Tab(text: 'Users'),
               Tab(text: 'Login Requests'),
