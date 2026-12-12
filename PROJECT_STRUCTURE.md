@@ -1,0 +1,39 @@
+# G-Value Siti Finance - Project Structure
+
+```text
+lib/
+  main.dart
+  app.dart
+  core/
+    routing/app_routes.dart
+    theme/app_theme.dart
+    widgets/app_logo.dart
+  features/
+    auth/
+      data/
+      providers/
+      presentation/
+    home/presentation/
+    accounts/
+      data/
+      providers/
+      presentation/
+    payments/presentation/
+    transactions/presentation/
+    loans/presentation/
+    investments/presentation/
+    finance/presentation/
+    services/presentation/
+    profile/presentation/
+    admin/presentation/
+functions/
+  src/index.ts
+  src/scoring.ts
+  package.json
+  tsconfig.json
+assets/images/
+firestore.rules
+firebase.json
+FIRESTORE_SCHEMA.md
+DEPLOYMENT_CHECKLIST.md
+```

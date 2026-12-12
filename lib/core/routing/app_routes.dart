@@ -1,0 +1,34 @@
+class AppRoutes {
+  static const login = '/login';
+  static const signup = '/signup';
+  static const forgotPassword = '/forgot-password';
+  static const requestAccess = '/request-access';
+  static const home = '/home';
+  static const accounts = '/accounts';
+  static const accountDetails = '/account-details';
+  static const accountStatement = '/account-statement';
+  static const transactions = '/transactions';
+  static const profile = '/profile';
+  static const deposit = '/deposit';
+  static const withdraw = '/withdraw';
+  static const loans = '/loans';
+  static const loanApply = '/loan-apply';
+  static const loanCalculator = '/loan-calculator';
+  static const myLoans = '/my-loans';
+  static const loanPayment = '/loan-payment';
+  static const investments = '/investments';
+  static const investmentApply = '/investment-apply';
+  static const myInvestments = '/my-investments';
+  static const investmentCalculator = '/investment-calculator';
+  static const shares = '/shares';
+  static const airtime = '/airtime';
+  static const ecg = '/ecg';
+  static const hirePurchase = '/hire-purchase';
+  static const insurance = '/insurance';
+  static const help = '/help';
+  static const ussd = '/ussd';
+  static const contact = '/contact';
+  static const privacyPolicy = '/privacy-policy';
+  static const terms = '/terms';
+  static const admin = '/admin';
+}
