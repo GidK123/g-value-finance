@@ -99,6 +99,20 @@ class AuthService {
     return payload;
   }
 
+  Future<String?> checkPasswordSetup(String identifier) async {
+    final result = await _postBackend('verifyMemberLogin', {
+      'identifier': identifier.trim(),
+      'password': '',
+    });
+    if (result['setupRequired'] == true) {
+      final customToken = result['customToken'];
+      if (customToken is String && customToken.isNotEmpty) {
+        return customToken;
+      }
+    }
+    return null;
+  }
+
   Future<UserCredential> login({
     required String identifier,
     String password = '',

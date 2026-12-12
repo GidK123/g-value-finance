@@ -29,6 +29,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   Timer? _adminRevealTimer;
+  Timer? _identifierCheckTimer;
   bool _rememberMe = true;
   bool _obscurePassword = true;
   bool _loading = false;
@@ -41,6 +42,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.initState();
     _showAdminLogin = widget.adminMode;
     _loadSavedLogin();
+    _identifierController.addListener(_schedulePasswordSetupCheck);
   }
 
   Future<void> _loadSavedLogin() async {
@@ -57,6 +59,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void dispose() {
     _adminRevealTimer?.cancel();
+    _identifierCheckTimer?.cancel();
+    _identifierController.removeListener(_schedulePasswordSetupCheck);
     _identifierController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -92,6 +96,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void _cancelAdminReveal() {
     _adminRevealTimer?.cancel();
     _adminRevealTimer = null;
+  }
+
+  void _schedulePasswordSetupCheck() {
+    if (_showAdminLogin || _settingPassword) return;
+    _identifierCheckTimer?.cancel();
+    final identifier = _identifierController.text.trim();
+    if (!isValidLoginIdentifier(identifier)) return;
+    _identifierCheckTimer = Timer(const Duration(milliseconds: 700), () {
+      _checkPasswordSetup(identifier);
+    });
+  }
+
+  Future<void> _checkPasswordSetup(String identifier) async {
+    if (!mounted || _showAdminLogin || _settingPassword) return;
+    setState(() => _loading = true);
+    try {
+      final customToken =
+          await ref.read(authServiceProvider).checkPasswordSetup(identifier);
+      if (!mounted || _settingPassword) return;
+      if (customToken != null) {
+        await FirebaseAuth.instance.signInWithCustomToken(customToken);
+        if (!mounted) return;
+        setState(() {
+          _settingPassword = true;
+          _passwordController.clear();
+          _confirmPasswordController.clear();
+        });
+      }
+    } on AuthBackendException catch (error) {
+      if (mounted && error.code == 'unauthenticated') {
+        setState(() => _settingPassword = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _settingPassword = false);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _login() async {
@@ -377,7 +418,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             return null;
                           },
                         ),
-                      if (!_showAdminLogin) ...[
+                      if (!_showAdminLogin && !_settingPassword) ...[
                         const SizedBox(height: 8),
                         Wrap(
                           alignment: WrapAlignment.spaceBetween,
@@ -424,12 +465,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Row(
+                            : Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Text('Login'),
-                                  SizedBox(width: 8),
-                                  Icon(Icons.arrow_forward),
+                                  Text(
+                                    _settingPassword ? 'Set Password' : 'Login',
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Icon(Icons.arrow_forward),
                                 ],
                               ),
                       ),
