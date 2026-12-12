@@ -455,6 +455,7 @@ class _LoginRequestsTabState extends State<_LoginRequestsTab> {
             final doc = docs[index];
             final data = doc.data();
             final status = data['status']?.toString() ?? 'pending';
+            final memberId = data['memberId']?.toString();
             return Card(
               child: ListTile(
                 title: Text(data['fullName']?.toString() ?? 'Member'),
@@ -462,9 +463,10 @@ class _LoginRequestsTabState extends State<_LoginRequestsTab> {
                   '${data['email']?.toString() ?? ''}\n'
                   '${data['phone']?.toString() ?? ''}\n'
                   '${data['branch']?.toString() ?? ''}\n'
-                  'Status: $status',
+                  'Status: $status'
+                  '${memberId == null || memberId.isEmpty ? '' : '\nMember ID: $memberId'}',
                 ),
-                isThreeLine: true,
+                isThreeLine: false,
                 trailing: status == 'pending'
                     ? Wrap(
                         spacing: 4,
