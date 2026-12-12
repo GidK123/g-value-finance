@@ -18,6 +18,12 @@ class AuthBackendException implements Exception {
   String toString() => 'AuthBackendException($code): $message';
 }
 
+class FirstLoginPasswordRequired implements Exception {
+  const FirstLoginPasswordRequired(this.customToken);
+
+  final String customToken;
+}
+
 class AuthService {
   AuthService({
     FirebaseAuth? firebaseAuth,
@@ -95,13 +101,22 @@ class AuthService {
 
   Future<UserCredential> login({
     required String identifier,
-    required String password,
+    String password = '',
   }) async {
     final result = await _postBackend('verifyMemberLogin', {
       'identifier': identifier.trim(),
       'password': password,
     });
     final customToken = result['customToken'];
+    if (result['setupRequired'] == true) {
+      if (customToken is! String || customToken.isEmpty) {
+        throw const AuthBackendException(
+          'internal',
+          'The login service returned an invalid setup response.',
+        );
+      }
+      throw FirstLoginPasswordRequired(customToken);
+    }
     if (customToken is! String || customToken.isEmpty) {
       throw const AuthBackendException(
         'internal',
@@ -181,9 +196,25 @@ class AuthService {
   }
 
   Future<void> setMemberPassword(String password) async {
-    await _functions.httpsCallable('setMemberPassword').call({
-      'password': password,
-    });
+    final user = _firebaseAuth.currentUser;
+    if (user == null) {
+      throw const AuthBackendException(
+        'unauthenticated',
+        'Sign in to set your password.',
+      );
+    }
+    final idToken = await user.getIdToken();
+    if (idToken == null || idToken.isEmpty) {
+      throw const AuthBackendException(
+        'unauthenticated',
+        'Could not verify your session.',
+      );
+    }
+    await _postBackend(
+      'setMemberPassword',
+      {'password': password},
+      idToken: idToken,
+    );
   }
 
   Future<void> deleteAccount() async {

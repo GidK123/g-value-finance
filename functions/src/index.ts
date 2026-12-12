@@ -176,14 +176,28 @@ export const verifyMemberLogin = onCall(
   async (request) => {
     const identifier = String(request.data.identifier ?? "").trim().toUpperCase();
     const password = String(request.data.password ?? "");
-    if (!identifier || password.length < 8 || password.length > 128) {
+    if (!identifier) {
       throw new HttpsError("unauthenticated", "Invalid Member ID or password.");
     }
 
     const user = await findUserByIdentifier(identifier);
+    if (!user ||
+        user.get("role") !== "customer" ||
+        user.get("kycStatus") !== "approved") {
+      throw new HttpsError("unauthenticated", "Invalid Member ID or password.");
+    }
+
     const credentials = user
       ? await db.collection("loginCredentials").doc(user.id).get()
       : null;
+    if (!credentials?.exists || !credentials.get("passwordHash")) {
+      const customToken = await admin.auth().createCustomToken(user.id);
+      return {setupRequired: true, customToken};
+    }
+
+    if (password.length < 8 || password.length > 128) {
+      throw new HttpsError("unauthenticated", "Invalid Member ID or password.");
+    }
     const storedHash = credentials?.get("passwordHash");
     const passwordMatches = await verifyPassword(
       password,

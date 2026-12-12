@@ -10,6 +10,7 @@ import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../data/login_identifier.dart';
+import '../data/auth_service.dart';
 import '../providers/auth_providers.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -26,11 +27,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _identifierController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   Timer? _adminRevealTimer;
   bool _rememberMe = true;
   bool _obscurePassword = true;
   bool _loading = false;
   bool _showBiometrics = false;
+  bool _settingPassword = false;
   late bool _showAdminLogin;
 
   @override
@@ -57,6 +60,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _identifierController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -92,6 +96,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_settingPassword) {
+      final password = _passwordController.text;
+      if (password != _confirmPasswordController.text) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Passwords do not match.')),
+        );
+        return;
+      }
+      setState(() => _loading = true);
+      try {
+        await ref.read(authServiceProvider).setMemberPassword(password);
+        await FirebaseAuth.instance.signOut();
+        if (!mounted) return;
+        setState(() {
+          _settingPassword = false;
+          _passwordController.clear();
+          _confirmPasswordController.clear();
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:
+                Text('Password set. Sign in with your Member ID and password.'),
+          ),
+        );
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error.toString())),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _loading = false);
+      }
+      return;
+    }
+
     setState(() => _loading = true);
     User? signedInUser;
     var roleVerified = false;
@@ -122,6 +162,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
 
       if (mounted) _navigateTo(destination);
+    } on FirstLoginPasswordRequired catch (error) {
+      try {
+        await FirebaseAuth.instance.signInWithCustomToken(error.customToken);
+        signedInUser = FirebaseAuth.instance.currentUser;
+        if (!mounted) return;
+        setState(() {
+          _settingPassword = true;
+          _passwordController.clear();
+          _confirmPasswordController.clear();
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'First login: set a password for subsequent logins.',
+            ),
+          ),
+        );
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content:
+                  Text('Could not start password setup. Please try again.'),
+            ),
+          );
+        }
+      }
     } catch (error) {
       if (signedInUser != null && !roleVerified) {
         await FirebaseAuth.instance.signOut();
@@ -244,34 +311,72 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           validator: _validateIdentifier,
                         ),
                       const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _passwordController,
-                        obscureText: _obscurePassword,
-                        autofillHints: const [AutofillHints.password],
-                        onFieldSubmitted: (_) {
-                          if (!_loading) _login();
-                        },
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          hintText: 'Password',
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _obscurePassword
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                            onPressed: () => setState(
-                              () => _obscurePassword = !_obscurePassword,
+                      if (_settingPassword) ...[
+                        const Text(
+                          'First login: set a password for subsequent logins.',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: _passwordController,
+                          obscureText: _obscurePassword,
+                          autofillHints: const [AutofillHints.newPassword],
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.lock_outline),
+                            hintText: 'New Password',
+                          ),
+                          validator: (value) {
+                            if (value == null || value.length < 8) {
+                              return 'Password must be at least 8 characters';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _confirmPasswordController,
+                          obscureText: _obscurePassword,
+                          autofillHints: const [AutofillHints.newPassword],
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.lock_reset_outlined),
+                            hintText: 'Confirm Password',
+                          ),
+                          validator: (value) {
+                            if (value != _passwordController.text) {
+                              return 'Passwords do not match';
+                            }
+                            return null;
+                          },
+                        ),
+                      ] else
+                        TextFormField(
+                          controller: _passwordController,
+                          obscureText: _obscurePassword,
+                          autofillHints: const [AutofillHints.password],
+                          onFieldSubmitted: (_) {
+                            if (!_loading) _login();
+                          },
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.lock_outline),
+                            hintText: 'Password',
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                              onPressed: () => setState(
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
                             ),
                           ),
+                          validator: (value) {
+                            if (value == null || value.length < 8) {
+                              return 'Password must be at least 8 characters';
+                            }
+                            return null;
+                          },
                         ),
-                        validator: (value) {
-                          if (value == null || value.length < 6) {
-                            return 'Password must be at least 6 characters';
-                          }
-                          return null;
-                        },
-                      ),
                       if (!_showAdminLogin) ...[
                         const SizedBox(height: 8),
                         Wrap(
