@@ -279,6 +279,7 @@ class _UsersTabState extends State<_UsersTab> {
           body: jsonEncode({
             'requestId': member.id,
             'memberId': normalizedMemberId,
+            'requestEmail': member.data()['email']?.toString().trim() ?? '',
             'adminEmail': admin.email ?? '',
           }),
         )

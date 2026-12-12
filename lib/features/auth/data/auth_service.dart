@@ -181,6 +181,7 @@ class AuthService {
 
   Future<void> submitLoginAccessRequest({
     required String fullName,
+    required String email,
     required String phone,
     required String memberId,
     required String ghanaCardNumber,
@@ -188,6 +189,7 @@ class AuthService {
   }) async {
     await _postBackend('submitLoginAccessRequest', {
       'fullName': fullName,
+      'email': email,
       'phone': phone,
       'memberId': memberId,
       'ghanaCardNumber': ghanaCardNumber,

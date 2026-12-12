@@ -15,6 +15,7 @@ class RequestAccessScreen extends ConsumerStatefulWidget {
 class _RequestAccessScreenState extends ConsumerState<RequestAccessScreen> {
   final _formKey = GlobalKey<FormState>();
   final _fullName = TextEditingController();
+  final _email = TextEditingController();
   final _phone = TextEditingController();
   final _memberId = TextEditingController();
   final _ghanaCard = TextEditingController();
@@ -27,6 +28,7 @@ class _RequestAccessScreenState extends ConsumerState<RequestAccessScreen> {
   void dispose() {
     for (final controller in [
       _fullName,
+      _email,
       _phone,
       _memberId,
       _ghanaCard,
@@ -48,6 +50,7 @@ class _RequestAccessScreenState extends ConsumerState<RequestAccessScreen> {
     try {
       await ref.read(authServiceProvider).submitLoginAccessRequest(
             fullName: _fullName.text.trim(),
+            email: _email.text.trim(),
             phone: _phone.text.trim(),
             memberId: _memberId.text.trim(),
             ghanaCardNumber: _ghanaCard.text.trim(),
@@ -56,12 +59,12 @@ class _RequestAccessScreenState extends ConsumerState<RequestAccessScreen> {
       if (!mounted) return;
       setState(() {
         _fullName.clear();
+        _email.clear();
         _phone.clear();
         _memberId.clear();
         _ghanaCard.clear();
         _branch = 'Adenta Branch';
-        _statusMessage =
-            'Request submitted. Awaiting admin approval.';
+        _statusMessage = 'Request submitted. Awaiting admin approval.';
         _statusIsError = false;
       });
       _formKey.currentState?.reset();
@@ -128,6 +131,7 @@ class _RequestAccessScreenState extends ConsumerState<RequestAccessScreen> {
               ),
             ],
             _field(_fullName, 'Full Name', Icons.person_outline),
+            _field(_email, 'Email', Icons.email_outlined),
             _field(_phone, 'Phone', Icons.phone_outlined),
             _field(_memberId, 'Member ID (if known)', Icons.badge_outlined,
                 required: false),
