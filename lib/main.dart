@@ -16,24 +16,20 @@ Future<void> main() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-    if (kDebugMode) {
-      if (kIsWeb && _appCheckWebSiteKey.isEmpty) {
-        debugPrint(
-            'Skipping web App Check in debug because no site key is set.');
-      } else {
-        try {
-          await _activateAppCheck();
-        } catch (error) {
-          debugPrint('App Check is unavailable in debug: $error');
-        }
-      }
+    if (kIsWeb && _appCheckWebSiteKey.isEmpty) {
+      debugPrint(
+        'WARNING: Web App Check is disabled because '
+        'FIREBASE_APP_CHECK_WEB_SITE_KEY is not set.',
+      );
     } else {
-      if (kIsWeb && _appCheckWebSiteKey.isEmpty) {
-        throw StateError(
-          'Set FIREBASE_APP_CHECK_WEB_SITE_KEY for the web release build.',
+      try {
+        await _activateAppCheck();
+      } catch (error, stackTrace) {
+        debugPrint(
+          'WARNING: App Check activation failed; continuing without it: '
+          '$error\n$stackTrace',
         );
       }
-      await _activateAppCheck();
     }
     runApp(const ProviderScope(child: GValueApp()));
   } catch (error, stackTrace) {

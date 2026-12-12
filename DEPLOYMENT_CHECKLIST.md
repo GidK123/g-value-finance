@@ -10,10 +10,14 @@
 4. Run `flutterfire configure --project=<project-id>` and verify `lib/firebase_options.dart`
    contains real app IDs for each supported platform. Firebase client configuration values
    are public identifiers, not server secrets.
-5. Configure Firebase App Check:
+5. Configure Firebase App Check if you want App Check enabled:
    - Android: Play Integrity for release builds; register debug tokens only for local debug.
-   - Web: reCAPTCHA v3 site key; provide it with
-     `--dart-define=FIREBASE_APP_CHECK_WEB_SITE_KEY=<site-key>`.
+   - Web: provide a reCAPTCHA v3 site key with
+     `--dart-define=FIREBASE_APP_CHECK_WEB_SITE_KEY=<site-key>`. Without a site key,
+     Firebase initializes and the app loads without web App Check.
+   - The Vercel authentication endpoints still verify App Check tokens. Login,
+     registration, and access requests require App Check to be configured unless the
+     backend verification policy is changed separately.
    - Test App Check before enforcing it in the Firebase console.
 6. Set server secrets with Firebase Secret Manager:
    - `firebase functions:secrets:set RESEND_API_KEY`
