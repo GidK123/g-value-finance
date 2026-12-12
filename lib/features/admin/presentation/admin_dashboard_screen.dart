@@ -36,7 +36,7 @@ class AdminDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Admin Dashboard'),
@@ -44,6 +44,7 @@ class AdminDashboardScreen extends StatelessWidget {
             isScrollable: true,
             tabs: [
               Tab(text: 'Users'),
+              Tab(text: 'Login Requests'),
               Tab(text: 'KYC'),
               Tab(text: 'Loans'),
               Tab(text: 'Transactions'),
@@ -53,6 +54,7 @@ class AdminDashboardScreen extends StatelessWidget {
         body: const TabBarView(
           children: [
             _UsersTab(),
+            _LoginRequestsTab(),
             _ApprovalTab(collection: 'users', titleField: 'fullName'),
             _ApprovalTab(collection: 'loans', titleField: 'product'),
             _ApprovalTab(collection: 'transactions', titleField: 'reference'),
@@ -165,7 +167,7 @@ class _UsersTabState extends State<_UsersTab> {
                             debugPrint('SAVE DONE');
                             if (!dialogContext.mounted) return;
                             Navigator.pop(dialogContext);
-                            if (context.mounted) {
+                            if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
@@ -179,7 +181,7 @@ class _UsersTabState extends State<_UsersTab> {
                               'ASSIGN ORIGINAL ERROR: ${error.toString()} '
                               'stack: $stack',
                             );
-                            if (context.mounted) {
+                            if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(content: Text(error.message)),
                               );
@@ -189,7 +191,7 @@ class _UsersTabState extends State<_UsersTab> {
                               'ASSIGN ORIGINAL ERROR: ${error.toString()} '
                               'stack: $stack',
                             );
-                            if (context.mounted) {
+                            if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content:
@@ -288,6 +290,214 @@ class _UsersTabState extends State<_UsersTab> {
     if (response.statusCode != 200) {
       throw _MemberIdAssignmentFailure(response.body);
     }
+  }
+}
+
+class _LoginRequestsTab extends StatefulWidget {
+  const _LoginRequestsTab();
+
+  @override
+  State<_LoginRequestsTab> createState() => _LoginRequestsTabState();
+}
+
+class _LoginRequestsTabState extends State<_LoginRequestsTab> {
+  Future<void> _assignRequest(
+    QueryDocumentSnapshot<Map<String, dynamic>> request,
+  ) async {
+    final data = request.data();
+    final controller = TextEditingController(
+      text: data['memberId']?.toString() ?? '',
+    );
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          var saving = false;
+          return StatefulBuilder(
+            builder: (dialogContext, setDialogState) => AlertDialog(
+              title: const Text('Assign Member ID'),
+              content: TextField(
+                controller: controller,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(labelText: 'Member ID'),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final memberId = normalizeMemberId(controller.text);
+                          if (!isValidMemberId(memberId)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Enter a valid Member ID.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
+                          setDialogState(() => saving = true);
+                          try {
+                            final admin = FirebaseAuth.instance.currentUser;
+                            if (admin == null) {
+                              throw const _MemberIdAssignmentFailure(
+                                'Sign in with an administrator account.',
+                              );
+                            }
+                            final headers = <String, String>{
+                              'Content-Type': 'application/json',
+                            };
+                            try {
+                              final appCheckToken =
+                                  await FirebaseAppCheck.instance.getToken();
+                              if (appCheckToken != null &&
+                                  appCheckToken.isNotEmpty) {
+                                headers['X-Firebase-AppCheck'] = appCheckToken;
+                              }
+                            } catch (_) {}
+                            final idToken = await admin.getIdToken();
+                            if (idToken != null && idToken.isNotEmpty) {
+                              headers['Authorization'] = 'Bearer $idToken';
+                            }
+                            final response = await http.post(
+                              _adminBackendBaseUri.resolve(
+                                'admin/approve-member',
+                              ),
+                              headers: headers,
+                              body: jsonEncode({
+                                'requestId': request.id,
+                                'requestEmail':
+                                    data['email']?.toString().trim() ?? '',
+                                'memberId': memberId,
+                                'adminEmail': admin.email ?? '',
+                              }),
+                            );
+                            if (response.statusCode != 200) {
+                              throw _MemberIdAssignmentFailure(response.body);
+                            }
+                            if (!dialogContext.mounted) return;
+                            Navigator.pop(dialogContext);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Member $memberId approved.',
+                                  ),
+                                ),
+                              );
+                            }
+                          } on _MemberIdAssignmentFailure catch (error) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(error.message)),
+                              );
+                            }
+                          } catch (error) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(error.toString()),
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (dialogContext.mounted) {
+                              setDialogState(() => saving = false);
+                            }
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Approve'),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('loginAccessRequests')
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: Text('Could not load login requests: ${snapshot.error}'),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) {
+          return const Center(child: Text('No login requests'));
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: docs.length,
+          itemBuilder: (context, index) {
+            final doc = docs[index];
+            final data = doc.data();
+            final status = data['status']?.toString() ?? 'pending';
+            return Card(
+              child: ListTile(
+                title: Text(data['fullName']?.toString() ?? 'Member'),
+                subtitle: Text(
+                  '${data['email']?.toString() ?? ''}\n'
+                  '${data['phone']?.toString() ?? ''}\n'
+                  '${data['branch']?.toString() ?? ''}\n'
+                  'Status: $status',
+                ),
+                isThreeLine: true,
+                trailing: status == 'pending'
+                    ? Wrap(
+                        spacing: 4,
+                        children: [
+                          IconButton(
+                            tooltip: 'Assign Member ID',
+                            icon: const Icon(
+                              Icons.badge_outlined,
+                              color: Colors.green,
+                            ),
+                            onPressed: () => _assignRequest(doc),
+                          ),
+                          IconButton(
+                            tooltip: 'Reject',
+                            icon: const Icon(
+                              Icons.close,
+                              color: Colors.red,
+                            ),
+                            onPressed: () async {
+                              await doc.reference.update({
+                                'status': 'rejected',
+                              });
+                            },
+                          ),
+                        ],
+                      )
+                    : null,
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 }
 
