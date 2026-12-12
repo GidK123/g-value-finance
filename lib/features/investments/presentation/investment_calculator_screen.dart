@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../finance/data/product_catalog.dart';
 
 class InvestmentCalculatorScreen extends StatefulWidget {
   const InvestmentCalculatorScreen({super.key});
@@ -16,6 +18,12 @@ class _InvestmentCalculatorScreenState
   String _duration = '12 Months';
 
   @override
+  void initState() {
+    super.initState();
+    ProductCatalog.seedDefaults();
+  }
+
+  @override
   void dispose() {
     _principal.dispose();
     super.dispose();
@@ -23,73 +31,71 @@ class _InvestmentCalculatorScreenState
 
   @override
   Widget build(BuildContext context) {
-    final principal = num.tryParse(_principal.text) ?? 0;
-    final rate = switch (_duration) {
-      '3 Months' => .06,
-      '6 Months' => .13,
-      '9 Months' => .20,
-      '12 Months' => .28,
-      _ => .06,
-    };
-    final interest = principal * rate;
-    final monthlyInterest = principal *
-        rate /
-        (switch (_duration) {
-          '3 Months' => 3,
-          '6 Months' => 6,
-          '9 Months' => 9,
-          '12 Months' => 12,
-          _ => 12,
-        });
-    final maturity = principal + interest;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Investment Calculator')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          TextField(
-            controller: _principal,
-            keyboardType: TextInputType.number,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Principal',
-              prefixText: 'GH₵ ',
-            ),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            value: _duration,
-            decoration: const InputDecoration(labelText: 'Duration'),
-            items: const [
-              DropdownMenuItem(value: '3 Months', child: Text('3 Months - 6%')),
-              DropdownMenuItem(
-                  value: '6 Months', child: Text('6 Months - 13%')),
-              DropdownMenuItem(
-                  value: '9 Months', child: Text('9 Months - 20%')),
-              DropdownMenuItem(
-                  value: '12 Months', child: Text('12 Months - 28%')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: ProductCatalog.activeInvestmentProducts(),
+        builder: (context, snapshot) {
+          final products = snapshot.data?.docs ?? [];
+          final productData = products.isNotEmpty
+              ? products.first.data()
+              : <String, dynamic>{
+                  'name': '',
+                  'interestRate': 0,
+                  'duration': '',
+                };
+          final rate =
+              ((productData['interestRate'] as num?)?.toDouble() ?? 12) / 100;
+          final principal = num.tryParse(_principal.text) ?? 0;
+          final interest = principal * rate;
+          final termMonths = int.tryParse(RegExp(r'\d+').stringMatch(
+                      productData['duration']?.toString() ?? '12') ??
+                  '12') ??
+              12;
+          final monthlyInterest =
+              termMonths == 0 ? 0 : principal * rate / termMonths;
+          final maturity = principal + interest;
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              TextField(
+                controller: _principal,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Principal',
+                  prefixText: 'GH₵ ',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                readOnly: true,
+                decoration: InputDecoration(
+                  labelText: 'Duration',
+                  hintText: productData['duration']?.toString() ?? '12 months',
+                ),
+              ),
+              const SizedBox(height: 16),
+              _result('Monthly Interest', monthlyInterest),
+              _result('Total Interest', interest),
+              _result('Total Maturity', maturity),
+              const SizedBox(height: 8),
+              ElevatedButton(
+                onPressed: () => Navigator.pushNamed(
+                  context,
+                  AppRoutes.investmentApply,
+                  arguments: {
+                    'duration': _duration,
+                    'amount': _principal.text,
+                    'rate': (rate * 100).toStringAsFixed(0),
+                  },
+                ),
+                child: const Text('Invest Now'),
+              ),
             ],
-            onChanged: (value) => setState(() => _duration = value!),
-          ),
-          const SizedBox(height: 16),
-          _result('Monthly Interest', monthlyInterest),
-          _result('Total Interest', interest),
-          _result('Total Maturity', maturity),
-          const SizedBox(height: 8),
-          ElevatedButton(
-            onPressed: () => Navigator.pushNamed(
-              context,
-              AppRoutes.investmentApply,
-              arguments: {
-                'duration': _duration,
-                'amount': _principal.text,
-                'rate': (rate * 100).toStringAsFixed(0),
-              },
-            ),
-            child: const Text('Invest Now'),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

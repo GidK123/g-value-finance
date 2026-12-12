@@ -5,10 +5,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return signedIn() && request.auth.uid == userId;
-    }
-
     function isAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
@@ -16,31 +12,14 @@ service cloud.firestore {
           in ['admin', 'branchOfficer', 'superAdmin'];
     }
 
-    function hasUserProfile() {
-      return signedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-    }
-
-    function ownsResource() {
-      return signedIn() && resource.data.ownerUid == request.auth.uid;
-    }
-
-    function ownsNewResource() {
-      return hasUserProfile()
-        && request.resource.data.ownerUid == request.auth.uid;
-    }
-
-    function hasServerTimestamp() {
-      return request.resource.data.createdAt == request.time;
-    }
-
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-
+      allow read: if signedIn() && (
+        request.auth.uid == userId || isAdmin()
+      );
       allow create: if false;
-
       allow update: if isAdmin()
-        || (isOwner(userId)
+        || (signedIn()
+          && request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['fullName', 'gender', 'address']));
       allow delete: if isAdmin();
@@ -48,16 +27,7 @@ service cloud.firestore {
 
     match /memberIds/{memberIdHash} {
       allow read: if isAdmin();
-      allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly([
-          'uid',
-          'assignedAt',
-          'assignedBy'
-        ])
-        && request.resource.data.uid is string
-        && request.resource.data.assignedBy == request.auth.uid
-        && request.resource.data.assignedAt == request.time;
-      allow delete: if isAdmin();
+      allow create, update, delete: if isAdmin();
     }
 
     match /admins/{adminId} {
@@ -69,179 +39,104 @@ service cloud.firestore {
       allow create: if false;
     }
 
+    match /loanProducts/{productId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /investmentProducts/{productId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /loanWithdrawals/{requestId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    match /billPaymentRequests/{requestId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
     match /accounts/{accountId} {
-      allow read: if ownsResource() || isAdmin();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
       allow write: if isAdmin();
     }
 
     match /transactions/{transactionId} {
-      allow read: if ownsResource() || isAdmin();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
       allow write: if false;
     }
 
     match /loans/{loanId} {
-      allow read: if ownsResource() || isAdmin();
-      allow create: if ownsNewResource()
-        && request.resource.data.keys().hasOnly([
-          'ownerUid',
-          'product',
-          'principalPesewas',
-          'interestPesewas',
-          'feePesewas',
-          'purpose',
-          'status',
-          'createdAt'
-        ])
-        && request.resource.data.status == 'pending'
-        && request.resource.data.product in [
-          'Susu Loan',
-          'Personal Loan',
-          'Business Loan',
-          'Susu',
-          'Personal',
-          'Business'
-        ]
-        && request.resource.data.principalPesewas is int
-        && request.resource.data.principalPesewas > 0
-        && request.resource.data.interestPesewas is int
-        && request.resource.data.interestPesewas >= 0
-        && request.resource.data.feePesewas is int
-        && request.resource.data.feePesewas >= 0
-        && request.resource.data.purpose is string
-        && request.resource.data.purpose.size() > 0
-        && request.resource.data.purpose.size() <= 500
-        && hasServerTimestamp();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
       allow update, delete: if isAdmin();
     }
 
     match /loanPayments/{paymentId} {
-      allow read: if ownsResource() || isAdmin();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
       allow write: if false;
     }
 
     match /investments/{investmentId} {
-      allow read: if ownsResource() || isAdmin();
-      allow create: if ownsNewResource()
-        && request.resource.data.keys().hasOnly([
-          'ownerUid',
-          'product',
-          'currency',
-          'duration',
-          'principalPesewas',
-          'interestRate',
-          'purpose',
-          'status',
-          'createdAt'
-        ])
-        && request.resource.data.product == 'Cash Plus Fixed Deposit'
-        && request.resource.data.currency == 'GHS'
-        && request.resource.data.duration in [
-          '3 Months',
-          '6 Months',
-          '9 Months',
-          '12 Months'
-        ]
-        && request.resource.data.principalPesewas is int
-        && request.resource.data.principalPesewas > 0
-        && request.resource.data.interestRate in [0.06, 0.13, 0.20, 0.28]
-        && request.resource.data.purpose is string
-        && request.resource.data.purpose.size() <= 500
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
       allow update, delete: if isAdmin();
     }
 
     match /shares/{shareId} {
-      allow read: if ownsResource() || isAdmin();
-      allow create: if ownsNewResource()
-        && request.resource.data.keys().hasOnly([
-          'ownerUid',
-          'quantity',
-          'pricePerSharePesewas',
-          'totalPesewas',
-          'status',
-          'createdAt'
-        ])
-        && request.resource.data.quantity is int
-        && request.resource.data.quantity > 0
-        && request.resource.data.quantity <= 100000
-        && request.resource.data.pricePerSharePesewas == 1000
-        && request.resource.data.totalPesewas
-          == request.resource.data.quantity * 1000
-        && request.resource.data.status == 'pending'
-        && hasServerTimestamp();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
       allow update, delete: if isAdmin();
     }
 
     match /hirePurchases/{requestId} {
-      allow read: if ownsResource() || isAdmin();
-      allow create: if ownsNewResource()
-        && request.resource.data.keys().hasOnly([
-          'ownerUid',
-          'category',
-          'itemPricePesewas',
-          'downPaymentPesewas',
-          'duration',
-          'status',
-          'createdAt'
-        ])
-        && request.resource.data.itemPricePesewas is int
-        && request.resource.data.itemPricePesewas > 0
-        && request.resource.data.downPaymentPesewas is int
-        && request.resource.data.downPaymentPesewas >= 0
-        && request.resource.data.downPaymentPesewas
-          <= request.resource.data.itemPricePesewas
-        && request.resource.data.category in ['Phone', 'Fridge', 'TV']
-        && request.resource.data.duration in ['3 Months', '6 Months', '12 Months']
-        && request.resource.data.status == 'pending'
-        && hasServerTimestamp();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
       allow update, delete: if isAdmin();
     }
 
     match /insurance/{policyId} {
-      allow read: if ownsResource() || isAdmin();
-      allow create: if ownsNewResource()
-        && request.resource.data.keys().hasOnly([
-          'ownerUid',
-          'type',
-          'status',
-          'createdAt'
-        ])
-        && request.resource.data.type in ['Life', 'Health', 'Asset']
-        && request.resource.data.status == 'pending'
-        && hasServerTimestamp();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
       allow update, delete: if isAdmin();
     }
 
     match /notifications/{notificationId} {
-      allow read: if ownsResource() || isAdmin();
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     match /scores/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
+      allow read: if signedIn() && (
+        request.auth.uid == userId || isAdmin()
+      );
       allow write: if false;
     }
 
-    match /depositEvents/{eventId} {
+    match /depositEvents/{depositId} {
       allow read: if isAdmin();
       allow write: if false;
-    }
-
-    match /passwordResets/{userId} {
-      allow read, write: if false;
-    }
-
-    match /passwordResetRateLimits/{key} {
-      allow read, write: if false;
-    }
-
-    match /loginAccessRateLimits/{key} {
-      allow read, write: if false;
-    }
-
-    match /loginCredentials/{userId} {
-      allow read, write: if false;
     }
 
     match /{document=**} {

@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/routing/app_routes.dart';
@@ -262,6 +264,12 @@ class _BillFormState extends State<_BillForm> {
             ),
           ),
           const SizedBox(height: 12),
+          const Text(
+            'Biller integration coming soon - your request will be saved '
+            'for admin follow-up',
+            style: TextStyle(color: AppColors.grey),
+          ),
+          const SizedBox(height: 12),
           TextField(
             controller: _account,
             decoration: const InputDecoration(
@@ -279,12 +287,26 @@ class _BillFormState extends State<_BillForm> {
           ),
           const SizedBox(height: 16),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
+              final amount = num.tryParse(_amount.text) ?? 0;
+              if (_account.text.trim().isEmpty || amount <= 0) return;
+              await FirebaseFirestore.instance
+                  .collection('billPaymentRequests')
+                  .add({
+                'ownerUid': FirebaseAuth.instance.currentUser?.uid,
+                'biller': widget.biller,
+                'accountOrMeter': _account.text.trim(),
+                'amount': amount,
+                'amountPesewas': (amount * 100).round(),
+                'status': 'Pending',
+                'createdAt': FieldValue.serverTimestamp(),
+              });
+              if (!mounted) return;
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text(
-                    'Coming soon - biller integration',
+                    'Bill payment request saved for admin follow-up.',
                   ),
                 ),
               );

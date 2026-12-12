@@ -100,7 +100,7 @@ class MyLoansScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  onTap: () => _showDetails(context, data),
+                  onTap: () => _showDetails(context, data, loan.id, uid),
                 ),
               );
             },
@@ -110,7 +110,12 @@ class MyLoansScreen extends StatelessWidget {
     );
   }
 
-  void _showDetails(BuildContext context, Map<String, dynamic> data) {
+  void _showDetails(
+    BuildContext context,
+    Map<String, dynamic> data,
+    String loanId,
+    String uid,
+  ) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -144,6 +149,98 @@ class MyLoansScreen extends StatelessWidget {
               onPressed: () =>
                   Navigator.pushNamed(context, AppRoutes.loanPayment),
               child: const Text('Pay Now'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => _openWithdrawal(context, loanId, uid),
+              child: const Text('Request Withdrawal'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openWithdrawal(
+    BuildContext context,
+    String loanId,
+    String uid,
+  ) {
+    final amount = TextEditingController();
+    final destination = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 20,
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Request Loan Withdrawal',
+              style: TextStyle(
+                color: AppColors.navy,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Withdrawal requests are reviewed by admin.',
+              style: TextStyle(color: AppColors.grey),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Amount',
+                prefixText: 'GHS ',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: destination,
+              decoration: const InputDecoration(
+                labelText: 'Account / Mobile Money',
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () async {
+                final value = num.tryParse(amount.text) ?? 0;
+                if (value <= 0 || destination.text.trim().isEmpty) return;
+                await FirebaseFirestore.instance
+                    .collection('loanWithdrawals')
+                    .add({
+                  'ownerUid': uid,
+                  'loanId': loanId,
+                  'amount': value,
+                  'amountPesewas': (value * 100).round(),
+                  'destination': destination.text.trim(),
+                  'status': 'Pending',
+                  'createdAt': FieldValue.serverTimestamp(),
+                });
+                if (sheetContext.mounted) Navigator.pop(sheetContext);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content:
+                          Text('Withdrawal request submitted for admin review'),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Submit Request'),
             ),
           ],
         ),

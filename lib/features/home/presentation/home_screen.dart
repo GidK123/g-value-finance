@@ -1,10 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../accounts/providers/account_providers.dart';
 import '../providers/dashboard_providers.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../../finance/presentation/finance_menu_screen.dart';
@@ -254,80 +255,21 @@ class _Dashboard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(memberProfileProvider);
-    final memberName = profile.when(
-      data: (data) => data?['fullName']?.toString() ?? 'Member',
-      loading: () => 'Loading profile',
-      error: (_, __) => 'Member',
+    final profileData = profile.value;
+    final memberName = profileData?['fullName']?.toString() ?? 'Member';
+    final memberId =
+        profileData?['memberId']?.toString() ?? 'Pending assignment';
+    final accountCard = _MemberCard(
+      name: memberName,
+      memberId: memberId,
     );
-    final accountCard = ref.watch(accountsProvider).when(
-          data: (items) => items.isEmpty
-              ? _accountSummary(
-                  context,
-                  name: 'Member Account',
-                  accountNumber: 'No account assigned',
-                  balance: 'Balance unavailable',
-                  hasAccount: false,
-                )
-              : _accountSummary(
-                  context,
-                  name: items.first.name,
-                  accountNumber: items.first.accountNumber,
-                  balance:
-                      balanceVisible ? items.first.balanceGhs : 'GH₵ •••••',
-                  hasAccount: true,
-                ),
-          loading: () => _accountSummary(
-            context,
-            name: 'Member Account',
-            accountNumber: 'Loading account details',
-            balance: 'Loading balance',
-            hasAccount: false,
-          ),
-          error: (_, __) => _accountSummary(
-            context,
-            name: 'Member Account',
-            accountNumber: 'Account details unavailable',
-            balance: 'Balance unavailable',
-            hasAccount: false,
-          ),
-        );
-    final scoreCards = ref.watch(memberScoresProvider).when(
-          data: (data) {
-            if (data == null) {
-              return const <Widget>[
-                Text('Scores appear after eligible account activity.'),
-              ];
-            }
-            final affordability = data['affordabilityScore'];
-            final credit = data['creditScore'];
-            return <Widget>[
-              if (affordability is num)
-                _ScoreCard(
-                  title: 'Affordability Score',
-                  score: '${affordability.toInt()} / 100',
-                  label: 'Member score',
-                  color: AppColors.green,
-                  progress: (affordability / 100).clamp(0, 1).toDouble(),
-                ),
-              if (credit is num)
-                _ScoreCard(
-                  title: 'Credit Score',
-                  score: '${credit.toInt()} / 600',
-                  label: 'Member score',
-                  color: AppColors.orange,
-                  progress: (credit / 600).clamp(0, 1).toDouble(),
-                ),
-              if (affordability is! num && credit is! num)
-                const Text('Scores appear after eligible account activity.'),
-            ];
-          },
-          loading: () => const <Widget>[
-            Center(child: CircularProgressIndicator()),
-          ],
-          error: (_, __) => const <Widget>[
-            Text('Unable to load member scores.'),
-          ],
-        );
+    final scores = ref.watch(memberScoresProvider).value;
+    final credit = scores?['creditScore'] is num
+        ? (scores!['creditScore'] as num).toInt()
+        : 51;
+    final affordability = scores?['affordabilityScore'] is num
+        ? (scores!['affordabilityScore'] as num).toInt()
+        : 82;
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(16),
@@ -353,16 +295,66 @@ class _Dashboard extends ConsumerWidget {
                   ],
                 ),
               ),
-              const CircleAvatar(
-                backgroundColor: AppColors.purple,
-                child: Icon(Icons.person, color: Colors.white),
+              IconButton(
+                tooltip: 'Logout',
+                onPressed: () async {
+                  await FirebaseAuth.instance.signOut();
+                  if (!context.mounted) return;
+                  Navigator.pushNamedAndRemoveUntil(
+                    context,
+                    AppRoutes.login,
+                    (_) => false,
+                  );
+                },
+                icon: const Icon(
+                  Icons.power_settings_new,
+                  color: AppColors.navy,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 14),
           accountCard,
           const SizedBox(height: 14),
-          ...scoreCards,
+          const Text(
+            'Financial Overview',
+            style: TextStyle(
+              color: AppColors.navy,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _GaugeCard(
+                  title: 'Credit Score',
+                  value: credit,
+                  max: 100,
+                  label: 'Building',
+                  background: const Color(0xFFFFF3E0),
+                  gaugeColor: AppColors.orange,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _GaugeCard(
+                  title: 'Affordability',
+                  value: affordability,
+                  max: 100,
+                  label: 'Excellent',
+                  background: const Color(0xFFE6F4EA),
+                  gaugeColor: AppColors.green,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _RecentTransactionsCard(
+            transactions:
+                ref.watch(memberTransactionsProvider).value ?? const [],
+          ),
           const SizedBox(height: 14),
           const Text(
             'Quick Actions',
@@ -381,24 +373,21 @@ class _Dashboard extends ConsumerWidget {
             crossAxisSpacing: 8,
             childAspectRatio: 1.05,
             children: [
+              _QuickAction(Icons.swap_horiz, 'Transfer',
+                  route: AppRoutes.withdraw),
+              _QuickAction(Icons.send, 'Send Money', route: AppRoutes.withdraw),
               _QuickAction(Icons.add_circle_outline, 'Deposit',
                   route: AppRoutes.deposit),
               _QuickAction(Icons.remove_circle_outline, 'Withdraw',
                   route: AppRoutes.withdraw),
-              _QuickAction(Icons.phone_android_outlined, 'Airtime & Data',
+              _QuickAction(Icons.receipt_long, 'Pay Bills',
+                  route: AppRoutes.ecg),
+              _QuickAction(Icons.phone_android_outlined, 'Airtime/Data',
                   route: AppRoutes.airtime),
               _QuickAction(Icons.request_page_outlined, 'Loans',
                   route: AppRoutes.loans),
               _QuickAction(Icons.savings_outlined, 'Investments',
                   route: AppRoutes.investments),
-              _QuickAction(Icons.pie_chart_outline, 'Shares',
-                  route: AppRoutes.shares),
-              _QuickAction(Icons.bolt_outlined, 'ECG Credit',
-                  route: AppRoutes.ecg),
-              _QuickAction(Icons.health_and_safety_outlined, 'Insurance',
-                  route: AppRoutes.insurance),
-              _QuickAction(Icons.shopping_bag_outlined, 'Hire Purchase',
-                  route: AppRoutes.hirePurchase),
             ],
           ),
           const SizedBox(height: 12),
@@ -437,87 +426,261 @@ class _Dashboard extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Widget _accountSummary(
-    BuildContext context, {
-    required String name,
-    required String accountNumber,
-    required String balance,
-    required bool hasAccount,
-  }) {
+class _MemberCard extends StatelessWidget {
+  const _MemberCard({required this.name, required this.memberId});
+
+  final String name;
+  final String memberId;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
+      height: 210,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [AppColors.blue, Color(0xFF173D82)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0E0A9A), Color(0xFF1A1AB0)],
         ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0E0A9A).withValues(alpha: .22),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Text(
+                'Authorised member',
+                style: TextStyle(color: Colors.white70),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Account type  Daily Savings',
+                style: TextStyle(color: Colors.white),
+              ),
+              Text(
+                'Member ID  $memberId',
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 8),
+              const Row(
+                children: [
+                  Text(
+                    'Expires 12/30',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  SizedBox(width: 18),
+                  Text(
+                    'Currency GHC',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              const SizedBox(
+                width: 260,
+                child: Text(
+                  'Issued by Micro Point Cooperative. '
+                  'If found, please return to nearest branch.',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.account_balance,
+                color: Color(0xFF0E0A9A),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GaugeCard extends StatelessWidget {
+  const _GaugeCard({
+    required this.title,
+    required this.value,
+    required this.max,
+    required this.label,
+    required this.background,
+    required this.gaugeColor,
+  });
+
+  final String title;
+  final int value;
+  final int max;
+  final String label;
+  final Color background;
+  final Color gaugeColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 150,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: AppColors.navy,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: 80,
+            height: 80,
+            child: CustomPaint(
+              painter: _GaugePainter(
+                progress: (value / max).clamp(0, 1).toDouble(),
+                color: gaugeColor,
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$value',
+                      style: const TextStyle(
+                        color: AppColors.navy,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Text(
+            label,
+            style: TextStyle(
+              color: gaugeColor,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GaugePainter extends CustomPainter {
+  _GaugePainter({required this.progress, required this.color});
+
+  final double progress;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 7;
+    final backgroundPaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round;
+    final foregroundPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(center, radius, backgroundPaint);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress,
+      false,
+      foregroundPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GaugePainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.color != color;
+  }
+}
+
+class _RecentTransactionsCard extends StatelessWidget {
+  const _RecentTransactionsCard({required this.transactions});
+
+  final List<Map<String, dynamic>> transactions;
+
+  @override
+  Widget build(BuildContext context) {
+    final recent = transactions.take(2).toList();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE8EEFF),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(name, style: const TextStyle(color: Colors.white70)),
-          Text(
-            accountNumber,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              letterSpacing: 1,
+          const Text(
+            'Recent 2 Transactions',
+            style: TextStyle(
+              color: AppColors.navy,
+              fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
+          const SizedBox(height: 8),
+          if (recent.isEmpty) ...[
+            const Text('No recent transactions'),
+            const Text('Your latest activity will appear here'),
+          ] else
+            for (final transaction in recent)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                  balance,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                  ),
+                  transaction['action']?.toString() ??
+                      transaction['status']?.toString() ??
+                      'Transaction',
+                  style: const TextStyle(color: AppColors.navy),
                 ),
               ),
-              if (hasAccount)
-                IconButton(
-                  onPressed: onBalanceToggle,
-                  icon: Icon(
-                    balanceVisible
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    color: Colors.white,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _BalanceButton(
-                  icon: Icons.add,
-                  label: 'Deposit',
-                  onTap: () => Navigator.pushNamed(context, AppRoutes.deposit),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _BalanceButton(
-                  icon: Icons.remove,
-                  label: 'Withdraw',
-                  onTap: () => Navigator.pushNamed(context, AppRoutes.withdraw),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _BalanceButton(
-                  icon: Icons.phone_android,
-                  label: 'Airtime',
-                  onTap: () => Navigator.pushNamed(context, AppRoutes.airtime),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
@@ -560,90 +723,6 @@ class _BalanceButton extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ScoreCard extends StatelessWidget {
-  const _ScoreCard({
-    required this.title,
-    required this.score,
-    required this.label,
-    required this.color,
-    required this.progress,
-  });
-
-  final String title;
-  final String score;
-  final String label;
-  final Color color;
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 12,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 74,
-            height: 74,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CircularProgressIndicator(
-                  value: progress,
-                  strokeWidth: 8,
-                  backgroundColor: Colors.grey.shade200,
-                  valueColor: AlwaysStoppedAnimation(color),
-                ),
-                Text(
-                  score,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.blue,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppColors.blue,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Icon(Icons.chevron_right),
-        ],
       ),
     );
   }

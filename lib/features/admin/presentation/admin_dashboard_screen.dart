@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/theme/app_theme.dart';
+import '../../finance/data/product_catalog.dart';
 import '../data/member_id.dart';
 
 class _MemberIdAssignmentFailure implements Exception {
@@ -36,7 +37,7 @@ class AdminDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Admin Dashboard'),
@@ -49,17 +50,234 @@ class AdminDashboardScreen extends StatelessWidget {
               Tab(text: 'Requests'),
               Tab(text: 'Approved Users'),
               Tab(text: 'Admins'),
+              Tab(text: 'Products'),
             ],
           ),
         ),
         body: const TabBarView(
           children: [
-            _LoginRequestsTab(),
+            _AdminRequestsTab(),
             _UsersTab(),
             _AdminsTab(),
+            _ProductsTab(),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ProductsTab extends StatefulWidget {
+  const _ProductsTab();
+
+  @override
+  State<_ProductsTab> createState() => _ProductsTabState();
+}
+
+class _ProductsTabState extends State<_ProductsTab> {
+  @override
+  void initState() {
+    super.initState();
+    ProductCatalog.seedDefaults();
+  }
+
+  Future<void> _editProduct(
+    String collection,
+    QueryDocumentSnapshot<Map<String, dynamic>>? doc,
+  ) async {
+    final data = doc?.data() ?? <String, dynamic>{};
+    final name = TextEditingController(
+      text: data['name']?.toString() ??
+          (collection == 'loanProducts'
+              ? 'Business Loan'
+              : 'Fixed Deposit Investment'),
+    );
+    final rate = TextEditingController(
+      text: data['interestRate']?.toString() ?? '10',
+    );
+    final type = TextEditingController(
+      text: data['interestType']?.toString() ?? 'Flat',
+    );
+    final duration = TextEditingController(
+      text: data['duration']?.toString() ??
+          (collection == 'loanProducts' ? '13 + 1 week' : '12 months'),
+    );
+    final security = TextEditingController(
+      text: data['securityDeposit']?.toString() ?? '0',
+    );
+    final fee = TextEditingController(
+      text: data['processingFee']?.toString() ?? '0',
+    );
+    final min = TextEditingController(
+      text: data['minAmount']?.toString() ?? '1000',
+    );
+    final max = TextEditingController(
+      text: data['maxAmount']?.toString() ?? '10000',
+    );
+    var active = data['isActive'] as bool? ?? true;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (_, setDialogState) => AlertDialog(
+          title: Text(doc == null ? 'Add Product' : 'Edit Product'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Name'),
+                ),
+                TextField(
+                  controller: rate,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Interest Rate'),
+                ),
+                TextField(
+                  controller: type,
+                  decoration: const InputDecoration(labelText: 'Interest Type'),
+                ),
+                TextField(
+                  controller: duration,
+                  decoration: const InputDecoration(labelText: 'Duration'),
+                ),
+                TextField(
+                  controller: security,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Security Deposit',
+                  ),
+                ),
+                TextField(
+                  controller: fee,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Processing Fee',
+                  ),
+                ),
+                TextField(
+                  controller: min,
+                  keyboardType: TextInputType.number,
+                  decoration:
+                      const InputDecoration(labelText: 'Minimum Amount'),
+                ),
+                TextField(
+                  controller: max,
+                  keyboardType: TextInputType.number,
+                  decoration:
+                      const InputDecoration(labelText: 'Maximum Amount'),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: active,
+                  title: const Text('Active'),
+                  onChanged: (value) => setDialogState(() => active = value),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final ref = doc?.reference ??
+                    FirebaseFirestore.instance.collection(collection).doc();
+                await ref.set({
+                  'name': name.text.trim(),
+                  'interestRate': num.tryParse(rate.text) ?? 0,
+                  'interestType': type.text.trim(),
+                  'duration': duration.text.trim(),
+                  'securityDeposit': num.tryParse(security.text) ?? 0,
+                  'processingFee': num.tryParse(fee.text) ?? 0,
+                  'minAmount': num.tryParse(min.text) ?? 0,
+                  'maxAmount': num.tryParse(max.text) ?? 0,
+                  'isActive': active,
+                  'tier': data['tier']?.toString() ?? 'Active Tier',
+                  'updatedAt': FieldValue.serverTimestamp(),
+                });
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _productList(String collection, String title) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection(collection).snapshots(),
+      builder: (context, snapshot) {
+        final docs = snapshot.data?.docs ?? [];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Add Product',
+                  onPressed: () => _editProduct(collection, null),
+                  icon: const Icon(Icons.add, color: AppColors.navy),
+                ),
+              ],
+            ),
+            for (final doc in docs)
+              Card(
+                child: ListTile(
+                  title: Text(doc.data()['name']?.toString() ?? title),
+                  subtitle: Text(
+                    'Rate: ${doc.data()['interestRate'] ?? 0}%  '
+                    'Duration: ${doc.data()['duration'] ?? ''}\n'
+                    'Active: ${doc.data()['isActive'] == true ? 'Yes' : 'No'}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Edit',
+                    icon: const Icon(Icons.edit, color: AppColors.navy),
+                    onPressed: () => _editProduct(collection, doc),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        ElevatedButton(
+          onPressed: () async {
+            await ProductCatalog.seedDefaults();
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Default products seeded')),
+              );
+            }
+          },
+          child: const Text('Seed Default Products'),
+        ),
+        const SizedBox(height: 12),
+        _productList('loanProducts', 'Loan Products'),
+        const SizedBox(height: 12),
+        _productList('investmentProducts', 'Investment Products'),
+      ],
     );
   }
 }
@@ -292,6 +510,123 @@ class _UsersTabState extends State<_UsersTab> {
     if (response.statusCode != 200) {
       throw _MemberIdAssignmentFailure(response.body);
     }
+  }
+}
+
+class _AdminRequestsTab extends StatelessWidget {
+  const _AdminRequestsTab();
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 3,
+      child: Column(
+        children: [
+          const TabBar(
+            labelColor: AppColors.navy,
+            unselectedLabelColor: AppColors.grey,
+            indicatorColor: AppColors.navy,
+            tabs: [
+              Tab(text: 'Login Requests'),
+              Tab(text: 'Withdrawals'),
+              Tab(text: 'Bill Requests'),
+            ],
+          ),
+          const Expanded(
+            child: TabBarView(
+              children: [
+                _LoginRequestsTab(),
+                _WithdrawalRequestsTab(),
+                _BillRequestsTab(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WithdrawalRequestsTab extends StatelessWidget {
+  const _WithdrawalRequestsTab();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream:
+          FirebaseFirestore.instance.collection('loanWithdrawals').snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) {
+          return const Center(child: Text('No withdrawal requests'));
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: docs.length,
+          itemBuilder: (_, index) {
+            final doc = docs[index];
+            final data = doc.data();
+            final status = data['status']?.toString() ?? 'Pending';
+            return Card(
+              child: ListTile(
+                title: Text(
+                  'GHS ${((data['amount'] is num ? data['amount'] as num : 0).toDouble()).toStringAsFixed(2)}',
+                ),
+                subtitle: Text(
+                  '${data['destination'] ?? ''}\n'
+                  'Loan: ${data['loanId'] ?? ''}\n'
+                  'Status: $status',
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _BillRequestsTab extends StatelessWidget {
+  const _BillRequestsTab();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('billPaymentRequests')
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) {
+          return const Center(child: Text('No bill payment requests'));
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: docs.length,
+          itemBuilder: (_, index) {
+            final doc = docs[index];
+            final data = doc.data();
+            final status = data['status']?.toString() ?? 'Pending';
+            return Card(
+              child: ListTile(
+                title: Text(data['biller']?.toString() ?? 'Bill Payment'),
+                subtitle: Text(
+                  '${data['accountOrMeter'] ?? ''}\n'
+                  'GHS ${((data['amount'] is num ? data['amount'] as num : 0).toDouble()).toStringAsFixed(2)}\n'
+                  'Status: $status',
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 }
 
