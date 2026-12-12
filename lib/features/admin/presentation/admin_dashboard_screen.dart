@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
-import '../../../core/auth/user_roles.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/member_id.dart';
 
@@ -11,6 +14,13 @@ class _MemberIdAssignmentFailure implements Exception {
 
   final String message;
 }
+
+final Uri _adminBackendBaseUri = Uri.parse(
+  '${const String.fromEnvironment(
+    'BACKEND_URL',
+    defaultValue: 'https://g-value-backend.vercel.app/api',
+  ).replaceFirst(RegExp(r'/+$'), '')}/',
+);
 
 String _safeFirebaseErrorMessage(Object error) {
   if (error is FirebaseException) {
@@ -157,8 +167,10 @@ class _UsersTabState extends State<_UsersTab> {
                             Navigator.pop(dialogContext);
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Member ID assigned.'),
+                                SnackBar(
+                                  content: Text(
+                                    'Member ${normalizeMemberId(typedId)} approved.',
+                                  ),
                                 ),
                               );
                             }
@@ -235,74 +247,46 @@ class _UsersTabState extends State<_UsersTab> {
       );
     }
 
-    final adminUid = FirebaseAuth.instance.currentUser?.uid;
-    if (adminUid == null) {
+    final admin = FirebaseAuth.instance.currentUser;
+    if (admin == null) {
       throw const _MemberIdAssignmentFailure(
         'Sign in with an administrator account.',
       );
     }
 
-    final firestore = FirebaseFirestore.instance;
-    final adminRef = firestore.collection('users').doc(adminUid);
-    final memberRef = firestore.collection('users').doc(member.id);
-    final newMappingRef = firestore
-        .collection('memberIds')
-        .doc(memberIdMappingKey(normalizedMemberId));
-    final memberData = {
-      'memberId': normalizedMemberId,
-      'kycStatus': 'approved',
-    };
-
-    await firestore.runTransaction<void>((transaction) async {
-      final adminProfile = await transaction.get(adminRef);
-      if (!hasAdminRole(adminProfile.data()?['role'])) {
-        throw const _MemberIdAssignmentFailure(
-          'Administrator access is required.',
-        );
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    try {
+      final appCheckToken = await FirebaseAppCheck.instance.getToken();
+      if (appCheckToken != null && appCheckToken.isNotEmpty) {
+        headers['X-Firebase-AppCheck'] = appCheckToken;
       }
-
-      final memberProfile = await transaction.get(memberRef);
-      if (!memberProfile.exists ||
-          memberProfile.data()?['role'] != 'customer') {
-        throw const _MemberIdAssignmentFailure('Member account not found.');
-      }
-
-      final currentMemberId =
-          memberProfile.data()?['memberId']?.toString().trim() ?? '';
-      final currentMappingRef = currentMemberId.isEmpty
-          ? null
-          : firestore
-              .collection('memberIds')
-              .doc(memberIdMappingKey(currentMemberId));
-      final newMapping = await transaction.get(newMappingRef);
-      DocumentSnapshot<Map<String, dynamic>>? currentMapping;
-      if (currentMappingRef != null && currentMemberId != normalizedMemberId) {
-        currentMapping = await transaction.get(currentMappingRef);
-      }
-
-      if (newMapping.exists && newMapping.data()?['uid'] != member.id) {
-        throw const _MemberIdAssignmentFailure(
-          'That Member ID is already assigned.',
-        );
-      }
-
-      if (currentMappingRef != null &&
-          currentMemberId != normalizedMemberId &&
-          currentMapping?.data()?['uid'] == member.id) {
-        transaction.delete(currentMappingRef);
-      }
-      final mappingData = {
-        'uid': member.id,
-        'assignedAt': FieldValue.serverTimestamp(),
-        'assignedBy': adminUid,
-      };
+    } catch (error, stack) {
       debugPrint(
-        'WRITING TO: ${newMappingRef.path} DATA: $mappingData',
+        'App Check unavailable, continuing without token: $error',
       );
-      debugPrint('WRITING TO: ${memberRef.path} DATA: $memberData');
-      transaction.set(newMappingRef, mappingData);
-      transaction.update(memberRef, memberData);
-    }).then<void>((_) => debugPrint('WRITE SUCCESS'));
+      debugPrint('App Check token acquisition stack: $stack');
+    }
+
+    final idToken = await admin.getIdToken();
+    if (idToken != null && idToken.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $idToken';
+    }
+
+    final response = await http
+        .post(
+          _adminBackendBaseUri.resolve('admin/approve-member'),
+          headers: headers,
+          body: jsonEncode({
+            'requestId': member.id,
+            'memberId': normalizedMemberId,
+            'adminEmail': admin.email ?? '',
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      throw _MemberIdAssignmentFailure(response.body);
+    }
   }
 }
 
